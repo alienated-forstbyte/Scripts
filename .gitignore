@@ -1,5 +1,5 @@
 # =============================================================================
-# Development/.gitignore — keep credentials and dumps out of git
+# Development/.gitignore — no static config, inventories, or secrets in git
 # =============================================================================
 
 # --- Python / editor ---
@@ -15,6 +15,16 @@ venv/
 *.swp
 *~
 
+# --- Local static config (preferred home for all inventories / IDs / secrets) ---
+.local/
+**/.local/
+**/config.local.*
+**/*.local.py
+**/*.local.yaml
+**/*.local.json
+**/*.local.env
+**/*.local.txt
+
 # --- Env files & cloud credentials ---
 .env
 .env.*
@@ -28,18 +38,16 @@ venv/
 *credentials*
 *secret*token*
 *_secret*
+*password*
+*app_password*
 id_rsa
 id_ed25519
 *.kubeconfig
 kubeconfig
 .aws/
-.aws/credentials
-.aws/config
 
 # --- Decoded / exported Kubernetes secrets ---
-# Namespace dump dirs (argocd/, default/, etc.)
 secrets/*/
-# Never track dumped secret manifests if placed elsewhere
 **/secrets/**/*.yaml
 !secrets/secter-format.yaml
 !secrets/get-secrets.py
@@ -49,19 +57,20 @@ secrets/*/
 mend-scope-compare/
 **/mend-scope-compare/
 
-# Bitbucket local clones & activity dumps
+# Bitbucket local clones, reports, repo lists
 bitbucket/bitbucket_repos/
 bitbucket/repo_csvs/
+bitbucket/repos.txt
 bitbucket/**/*_activity.csv
 bitbucket/**/final_report*.csv
 
-# --- Spreadsheets / inventories that may hold account or endpoint data ---
+# --- Spreadsheets / inventories ---
 *.csv
 *.tsv
 rds/rds_inventory.json
 rds/*.json
 
-# --- Local CodeBuild / QA project target lists (service inventories) ---
+# --- CodeBuild / QA project target lists ---
 codebuild/targets/*
 !codebuild/targets/*.example
 !codebuild/targets/README.md
@@ -70,11 +79,73 @@ qa/deployments-*.txt
 qa/deployments.txt.*
 !qa/deployments.txt.example
 
-# --- Logs & local scratch ---
+# =============================================================================
+# Scripts that still embed static lists / infra IDs / secrets.
+# Keep them local-only until config is fully moved under .local/
+# (tracked templates live in .local.example/ instead)
+# =============================================================================
+
+# Bitbucket (hardcoded tokens / workspace lists)
+bitbucket/get-freq.py
+bitbucket/get-frequent.py
+bitbucket/gen-reps.py
+bitbucket/new-get-greq.py
+bitbucket/new-bb-checkin.py
+bitbucket/single-repo.py
+
+# CodeBuild (env keys, skip lists, cluster names, account URLs)
+codebuild/update-env-var.py
+codebuild/update-env-cluster.py
+codebuild/update-preview.py
+codebuild/update-preview-1.py
+codebuild/update-build.py
+codebuild/update-build-at-start.py
+codebuild/update-build-main-services.py
+codebuild/update-build-master-service.py
+codebuild/update-codebuild.py
+codebuild/update-codebuild-banyax.py
+codebuild/update-pre-build.py
+codebuild/update-find-change-line.py
+codebuild/update-one-word-in-pipeline.py
+codebuild/start-codebuild-banyax.py
+codebuild/get-buildspec.py
+codebuild/trigger-failed-projects.py
+codebuild/trigger-codebuild-preview.py
+codebuild/trigger-all-codebuild.py
+codebuild/trigger-all-codebuild-projects.py
+codebuild/trigger-all-failed-projects.py
+codebuild/buildspec.yaml
+
+# Mend (prefix / region defaults)
+mend/update-mend-scope-by-branch.py
+mend/compare-mend-scope-dry-run.py
+
+# QA (account, VPC, subnet, role ARNs)
+qa/create-codebuild.py
+qa/create-ecr.py
+qa/delete-codebuild.py
+qa/update-source.py
+qa/update-git-clone-depth.py
+qa/update-image-all-codebuilds.py
+qa/overwrite-all-buildspec.py
+qa/apply-ecr-lifecycle-policy.py
+qa/get-deploy.py
+qa/buildspec.yaml
+qa/endpoints.csv
+
+# IAM OIDC IDs / account ARNs
+iam/get-iam-roles.py
+
+# Archive copies with embedded config
+archive/
+
+# --- Logs & scratch ---
 *.log
 *.tmp
 *.bak
 *.orig
 new-txt
 **/__pycache__/
-*.txt*
+*txt*
+*json*
+*env*
