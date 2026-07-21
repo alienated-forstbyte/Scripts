@@ -14,7 +14,6 @@ cp .local.example/qa-infra.json.example .local/qa-infra.json
 cp .local.example/iam-oidc.json.example .local/iam-oidc.json
 cp .local.example/codebuild-cluster.json.example .local/codebuild-cluster.json
 cp .local.example/mend.json.example .local/mend.json
-cp .local.example/banyax-skip.txt.example .local/banyax-skip.txt
 # then edit files under .local/ with real values
 ```
 
