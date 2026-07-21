@@ -1,0 +1,80 @@
+# =============================================================================
+# Development/.gitignore — keep credentials and dumps out of git
+# =============================================================================
+
+# --- Python / editor ---
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+.venv/
+venv/
+.env/
+.vscode/
+.idea/
+*.swp
+*~
+
+# --- Env files & cloud credentials ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*credential*
+*credentials*
+*secret*token*
+*_secret*
+id_rsa
+id_ed25519
+*.kubeconfig
+kubeconfig
+.aws/
+.aws/credentials
+.aws/config
+
+# --- Decoded / exported Kubernetes secrets ---
+# Namespace dump dirs (argocd/, default/, etc.)
+secrets/*/
+# Never track dumped secret manifests if placed elsewhere
+**/secrets/**/*.yaml
+!secrets/secter-format.yaml
+!secrets/get-secrets.py
+!secrets/*.md
+
+# --- Generated compare / inventory dumps ---
+mend-scope-compare/
+**/mend-scope-compare/
+
+# Bitbucket local clones & activity dumps
+bitbucket/bitbucket_repos/
+bitbucket/repo_csvs/
+bitbucket/**/*_activity.csv
+bitbucket/**/final_report*.csv
+
+# --- Spreadsheets / inventories that may hold account or endpoint data ---
+*.csv
+*.tsv
+rds/rds_inventory.json
+rds/*.json
+
+# --- Local CodeBuild / QA project target lists (service inventories) ---
+codebuild/targets/*
+!codebuild/targets/*.example
+!codebuild/targets/README.md
+qa/deployments.txt
+qa/deployments-*.txt
+qa/deployments.txt.*
+!qa/deployments.txt.example
+
+# --- Logs & local scratch ---
+*.log
+*.tmp
+*.bak
+*.orig
+new-txt
+**/__pycache__/
+*.txt*

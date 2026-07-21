@@ -1,0 +1,85 @@
+version: 0.2
+phases:
+  pre_build:
+    commands:
+    - echo Installing yq...
+    - wget https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64 -O /usr/local/bin/yq && chmod +x /usr/local/bin/yq
+    - echo Logging in to Amazon ECR..
+    - aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com
+    - echo Generating Docker image tag...
+    - TIMESTAMP=$(date +%Y%m%d-%H%M)
+    - COMMIT_ID=$(git rev-parse --short HEAD)
+    - IMAGE_TAG="${TIMESTAMP}-${CODEBUILD_BUILD_NUMBER}-${COMMIT_ID}"
+    - echo Docker image tag is $IMAGE_TAG
+    - echo Retrieving kubeconfig...
+    - aws eks update-kubeconfig --region $AWS_DEFAULT_REGION --name $CLUSTER_NAME
+    - '# CodeArtifact Config'
+    - export CODEARTIFACT_AUTH_TOKEN=$(aws codeartifact get-authorization-token --domain
+      "$CODEARTIFACT_DOMAIN" --domain-owner "$DOMAIN_OWNER" --region "$AWS_DEFAULT_REGION"
+      --query authorizationToken --output text)
+    - export REPO_ENDPOINT=$(aws codeartifact get-repository-endpoint --domain "$CODEARTIFACT_DOMAIN"
+      --domain-owner "$DOMAIN_OWNER" --repository "$CODEARTIFACT_REPO" --format maven
+      --region "$AWS_DEFAULT_REGION" --query repositoryEndpoint --output text)
+    - mkdir -p ~/.m2
+    - |
+      cat > ~/.m2/settings.xml <<EOF
+      <settings>
+        <servers>
+          <server>
+            <id>aistrike-maven-internal-dev</id>
+            <username>aws</username>
+            <password>${CODEARTIFACT_AUTH_TOKEN}</password>
+          </server>
+        </servers>
+    
+        <profiles>
+          <profile>
+            <id>codeartifact</id>
+            <repositories>
+              <repository>
+                <id>aistrike-maven-internal-dev</id>
+                <url>${REPO_ENDPOINT}</url>
+                <releases>
+                  <enabled>true</enabled>
+                </releases>
+                <snapshots>
+                  <enabled>true</enabled>
+                  <updatePolicy>always</updatePolicy>
+                </snapshots>
+              </repository>
+            </repositories>
+    
+            <pluginRepositories>
+              <pluginRepository>
+                <id>aistrike-maven-internal-dev</id>
+                <url>${REPO_ENDPOINT}</url>
+                <releases>
+                  <enabled>true</enabled>
+                </releases>
+                <snapshots>
+                  <enabled>true</enabled>
+                  <updatePolicy>always</updatePolicy>
+                </snapshots>
+              </pluginRepository>
+            </pluginRepositories>
+          </profile>
+        </profiles>
+    
+        <activeProfiles>
+          <activeProfile>codeartifact</activeProfile>
+        </activeProfiles>
+      </settings>
+      EOF
+  build:
+    commands:
+    - if [ -f pom.xml ]; then mvn clean install -DskipTests; fi
+    - echo Building the Docker image...
+    - docker build -t $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/app-nonprod-$SERVICE_NAME-ecr:$IMAGE_TAG .
+  post_build:
+    commands:
+    - echo Pushing the Docker image...
+    - docker push $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/app-nonprod-$SERVICE_NAME-ecr:$IMAGE_TAG
+    - echo Updating Deployment with new image tag...
+    - yq -i ".spec.template.spec.containers[0].image = \"$AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/app-nonprod-$SERVICE_NAME-ecr:$IMAGE_TAG\"" "$CODEBUILD_SRC_DIR_ci_cd/k8s/$ENVIRONMENT/$AWS_DEFAULT_REGION/$CLUSTER_NAME/$SERVICE_NAME/deployment.yaml"
+    - cat "$CODEBUILD_SRC_DIR_ci_cd/k8s/$ENVIRONMENT/$AWS_DEFAULT_REGION/$CLUSTER_NAME/$SERVICE_NAME/deployment.yaml"
+    - kubectl apply -f "$CODEBUILD_SRC_DIR_ci_cd/k8s/$ENVIRONMENT/$AWS_DEFAULT_REGION/$CLUSTER_NAME/$SERVICE_NAME/"

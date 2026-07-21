@@ -1,0 +1,43 @@
+version: 0.2
+
+phases:
+  pre_build:
+    commands:
+      - echo Installing yq...
+      - wget https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64 -O /usr/local/bin/yq && chmod +x /usr/local/bin/yq
+      - echo Logging in to Amazon ECR..
+      - aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com
+      - echo Generating Docker image tag...
+      - TIMESTAMP=$(date +%Y%m%d-%H%M)
+      - COMMIT_ID=$(git rev-parse --short HEAD)
+      - IMAGE_TAG="${TIMESTAMP}-${CODEBUILD_BUILD_NUMBER}-${COMMIT_ID}"
+      - echo Docker image tag is $IMAGE_TAG
+      # Get kubeconfig for the EKS cluster
+      - echo Retrieving kubeconfig...
+      - aws eks update-kubeconfig --region $AWS_DEFAULT_REGION --name $CLUSTER_NAME
+      #Install SonarScanner CLI
+      - echo "Installing SonarScanner CLI..."
+      - wget -qO /tmp/sonar-scanner.zip "https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-7.2.0.5079-linux-x64.zip"
+      - unzip -q /tmp/sonar-scanner.zip -d /tmp
+      - export SONAR_SCANNER_HOME="/tmp/sonar-scanner-7.2.0.5079-linux-x64"
+      - export PATH="$SONAR_SCANNER_HOME/bin:$PATH"
+
+  build:
+    commands:
+      - if [ -f pom.xml ]; then mvn clean install -DskipTests; fi
+      - export PATH="/tmp/sonar-scanner-7.2.0.5079-linux-x64/bin:$PATH"
+      - sonar-scanner -Dsonar.projectKey="$SERVICE_NAME" -Dsonar.host.url="https://sonarqube.aistrike.com" -Dsonar.token="$SONAR_TOKEN" -Dsonar.java.binaries=target/classes || true
+      - echo Building the Docker image...
+      - docker build -t $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/ais-use2-dev-$SERVICE_NAME-ecr:$IMAGE_TAG .
+
+  post_build:
+    commands:
+      - echo Pushing the Docker image...
+      - docker push $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/ais-use2-dev-$SERVICE_NAME-ecr:$IMAGE_TAG
+      - aws ecr batch-delete-image --repository-name ais-use2-dev-$SERVICE_NAME-ecr --image-ids imageTag=latest
+      - MANIFEST=$(aws ecr batch-get-image --repository-name ais-use2-dev-$SERVICE_NAME-ecr --image-ids imageTag=$IMAGE_TAG --output text --query 'images[].imageManifest')
+      - aws ecr put-image --repository-name ais-use2-dev-$SERVICE_NAME-ecr --image-tag latest --image-manifest "$MANIFEST"
+      - echo Updating Deployment with new image tag...
+      - yq -i ".spec.template.spec.containers[0].image = \"$AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/ais-use2-dev-$SERVICE_NAME-ecr:$IMAGE_TAG\"" "$CODEBUILD_SRC_DIR_ci_cd/k8s/$ENVIRONMENT/$AWS_DEFAULT_REGION/$CLUSTER_NAME/$SERVICE_NAME/deployment.yaml"
+      - cat "$CODEBUILD_SRC_DIR_ci_cd/k8s/$ENVIRONMENT/$AWS_DEFAULT_REGION/$CLUSTER_NAME/$SERVICE_NAME/deployment.yaml"
+      - kubectl apply -f "$CODEBUILD_SRC_DIR_ci_cd/k8s/$ENVIRONMENT/$AWS_DEFAULT_REGION/$CLUSTER_NAME/$SERVICE_NAME/"
